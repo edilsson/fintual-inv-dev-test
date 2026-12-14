@@ -192,3 +192,12 @@ tests/                    Parser, optimizer properties and API tests (49)
 examples/                 Synthetic return files with known expected behavior
 scripts/                  Example file generator
 ```
+
+## How I used AI
+
+I built this project with Claude Code (Anthropic's coding agent) as a pair programmer. It wrote most of the code, tests and documentation. I directed the work, made the decisions and checked the results.
+
+- **Learning the domain.** I don't come from finance. Before choosing a method, I asked for the basics (expected return, volatility, VaR/CVaR, Markowitz). I also questioned the first recommendation: was it chosen because it was easier to explain, or because it fit this data better? The answer, that estimation error dominates with ~2 years of data, became the rationale in this README.
+- **Decisions.** Volatility as the default risk measure with CVaR as an option; removing an extra `metadata` field so the response matches the spec exactly; deploying the test version on Render instead of Cloud Run, on a paid plan so reviewers don't hit cold starts; keeping what is deployed clearly separate from the production proposal.
+- **Verification.** I didn't take the output on trust. Every change went through the test suite, a local Docker run and the same requests against the live URL. I also asked for synthetic example files with known answers. They exposed a real flaw in the first version (textbook Ledoit-Wolf made T-bills look ~3× riskier than they are), which was then fixed (see [Example files](#example-files)).
+- **Question 2.** [ARCHITECTURE.md](ARCHITECTURE.md) was drafted with AI. I reviewed it and went through the parts I didn't know, but I'm not an architecture expert. My answer in the application form is written in my own words and sticks to what I understand.
