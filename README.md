@@ -124,12 +124,14 @@ Also available: `GET /health`, `GET /docs` (OpenAPI).
 
 ---
 
-## Built for production
+## Production-minded details
+
+What the code already does to be ready for production use. The surrounding infrastructure (gateway, queue, database, monitoring) is the proposal in [ARCHITECTURE.md](ARCHITECTURE.md).
 
 - **Layered design:** HTTP ([app/main.py](app/main.py)) → orchestration ([app/services/portfolio.py](app/services/portfolio.py)) → parsing ([app/data/parser.py](app/data/parser.py)), estimation ([app/optimization/estimators.py](app/optimization/estimators.py)) and strategies ([app/optimization/](app/optimization/)).
 - **Invariant checks after every solve:** weights sum to 1, respect `[0, max_weight]` and stay within the risk budget. Otherwise the request fails loudly.
 - **Deterministic:** fixed solvers and no randomness, so the same input always gives the same output (needed for audits and for reproducing incidents).
-- **Traceability:** structured JSON logs (Cloud Logging format) record each run's parameters, achieved risk, expected return and `model_version`. They are tied to an `X-Request-ID` that is echoed back or generated. The response body stays exactly as specified.
+- **Traceability:** structured JSON logs (readable as-is by Cloud Logging, CloudWatch or Render) record each run's parameters, achieved risk, expected return and `model_version`. They are tied to an `X-Request-ID` that is echoed back or generated. The response body stays exactly as specified.
 - **Stateless:** scales horizontally by adding instances. The CPU-bound solve runs off the event loop.
 - **Bounded inputs:** limits on file size, rows and tickers protect a public endpoint.
 - **Configurable through env vars** (`PORTOPT_*`, see [app/core/config.py](app/core/config.py)).
@@ -154,7 +156,7 @@ docker run -p 8080:8080 portfolio-optimizer
 
 The test deployment runs on **[Render](https://render.com)** as a Docker web service built from this repository's [Dockerfile](Dockerfile). Render redeploys automatically on every push to `main`. Configuration: health check path `/health`; no environment variables required.
 
-Because the service is a standard stateless container listening on `$PORT`, it runs unchanged on any container platform. The production target (Cloud Run with a gateway, async jobs and an audit store) is described in [ARCHITECTURE.md](ARCHITECTURE.md).
+Because the service is a standard stateless container listening on `$PORT`, it runs unchanged on any container platform. The production proposal (managed containers on the team's cloud, plus a gateway, async jobs and an audit database) is described in [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## Project layout
 
@@ -170,5 +172,5 @@ app/
     mean_variance.py      Default strategy (volatility ceiling)
     cvar.py               Optional strategy (CVaR ceiling)
   services/portfolio.py   Orchestration, weight post-processing, invariant checks
-tests/                    Parser, optimizer properties and API tests (45)
+tests/                    Parser, optimizer properties and API tests (47)
 ```
