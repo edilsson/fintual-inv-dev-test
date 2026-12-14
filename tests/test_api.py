@@ -17,6 +17,12 @@ def post(content: bytes, **form):
     )
 
 
+def test_root_redirects_to_docs():
+    r = client.get("/", follow_redirects=False)
+    assert r.status_code == 307
+    assert r.headers["location"] == "/docs"
+
+
 def test_health():
     r = client.get("/health")
     assert r.status_code == 200

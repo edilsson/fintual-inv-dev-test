@@ -7,7 +7,7 @@ from typing import Annotated, Any
 
 from fastapi import FastAPI, File, Form, Request, Response, UploadFile
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 
 from app.api.schemas import ErrorResponse, OptimizePortfolioResponse
 from app.core.config import get_settings
@@ -75,6 +75,11 @@ async def validation_error_handler(_: Request, exc: RequestValidationError) -> J
         {"field": ".".join(str(p) for p in e["loc"][1:]), "message": e["msg"]} for e in exc.errors()
     ]
     return _error(422, "invalid_request", "Request validation failed.", {"fields": fields})
+
+
+@app.get("/", include_in_schema=False)
+def root() -> RedirectResponse:
+    return RedirectResponse(url="/docs")
 
 
 @app.get("/health", tags=["ops"])

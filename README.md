@@ -2,11 +2,11 @@
 
 A REST service that estimates an optimal long-only portfolio from a CSV of daily returns.
 
-- **Live URL:** `https://<CLOUD_RUN_URL>` (interactive docs at `/docs`)
+- **Live URL:** https://fintual-inv-dev-test.onrender.com (opens the interactive docs, where you can try the endpoint from the browser)
 - **Production architecture (Pregunta 2):** see [ARCHITECTURE.md](ARCHITECTURE.md)
 
 ```bash
-curl -X POST https://<CLOUD_RUN_URL>/optimize-portfolio \
+curl -X POST https://fintual-inv-dev-test.onrender.com/optimize-portfolio \
   -H "Content-Type: multipart/form-data" \
   -F "file=@returns.csv" \
   -F "risk_level=0.15" \
@@ -133,7 +133,7 @@ Also available: `GET /health`, `GET /docs` (OpenAPI).
 - **Stateless:** scales horizontally by adding instances. The CPU-bound solve runs off the event loop.
 - **Bounded inputs:** limits on file size, rows and tickers protect a public endpoint.
 - **Configurable through env vars** (`PORTOPT_*`, see [app/core/config.py](app/core/config.py)).
-- **CI/CD:** lint, type-check, tests and image build on every PR. Pushes to `main` deploy to Cloud Run through keyless Workload Identity Federation.
+- **CI:** lint, type-check, tests and image build on every push and PR ([.github/workflows/ci.yml](.github/workflows/ci.yml)).
 
 ## Running locally
 
@@ -150,13 +150,11 @@ docker build -t portfolio-optimizer .
 docker run -p 8080:8080 portfolio-optimizer
 ```
 
-## Deploying (Google Cloud Run)
+## Deployment
 
-**Manual** (builds remotely, no local Docker needed): `PROJECT_ID=<project> REGION=us-central1 ./scripts/deploy.sh`
+The test deployment runs on **[Render](https://render.com)** as a Docker web service built from this repository's [Dockerfile](Dockerfile). Render redeploys automatically on every push to `main`. Configuration: health check path `/health`; no environment variables required.
 
-**Automatic:** set the repository variables `GCP_PROJECT_ID`, `GCP_REGION`, `GCP_WIF_PROVIDER` and `GCP_SERVICE_ACCOUNT`. Every push to `main` then deploys after the tests pass ([.github/workflows/ci.yml](.github/workflows/ci.yml)).
-
-Runtime settings: 1 vCPU / 1 GiB, concurrency 8, scales from 0 to 3 instances (capped to bound cost on a public URL), 30 s timeout.
+Because the service is a standard stateless container listening on `$PORT`, it runs unchanged on any container platform. The production target (Cloud Run with a gateway, async jobs and an audit store) is described in [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## Project layout
 
