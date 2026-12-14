@@ -1,6 +1,8 @@
 # Production Architecture
 
-How to offer the portfolio optimization service as a scalable, reliable product for clients and internal teams. The deployed take-home version is a working subset of this design: **the same container image**, with production layers added around it.
+How to offer the portfolio optimization service as a scalable, reliable product for clients and internal teams.
+
+**Implemented vs proposed.** What is deployed today is the Question 1 service: one stateless container running on Render, with CI on GitHub Actions. Everything else in this document (gateway, queue and workers, database, monitoring) is the production proposal. Production would run **the same container image** with these layers added around it, without rewriting the service.
 
 ## 1. Design principles
 
@@ -63,7 +65,7 @@ flowchart LR
 | Component | Technology | Responsibility | Why |
 |---|---|---|---|
 | **API Gateway** | Google API Gateway or Cloud Endpoints (Apigee at larger scale) | API keys / OAuth2, per-client rate limits and quotas, request size limits | Keeps auth and abuse protection out of the application code; quotas are per client. |
-| **Optimization API (sync)** | FastAPI container on **Cloud Run** | Small requests (tens to hundreds of assets, sub-second solve). This is the deployed service. | Autoscales on request load, scales to zero, revision-based rollouts, no cluster to manage. |
+| **Optimization API (sync)** | FastAPI container on **Cloud Run** | Small requests (tens to hundreds of assets, sub-second solve). This is the Question 1 service, with the same image. | Autoscales on request load, scales to zero, revision-based rollouts, no cluster to manage. |
 | **Optimization workers (async)** | Same image on Cloud Run (service or Jobs), triggered by **Pub/Sub / Cloud Tasks** | Large universes, batch runs such as "rebalance every model portfolio at close" | The queue absorbs bursts. Workers drain it at a controlled rate with retries and dead-lettering. HTTP connections never wait on long solves. |
 | **Job API** | Endpoints on the Optimization API: `POST /v1/jobs` → `202 {job_id}`; `GET /v1/jobs/{id}` | Asynchronous contract, with idempotency keys | A client retry never creates a duplicate run. |
 | **Market data ingestion** | Cloud Scheduler + Cloud Run Job | Pull prices daily from a market-data vendor, compute returns, run data-quality checks, store snapshots | Production clients shouldn't need to upload CSVs. The upload endpoint stays for research and ad-hoc use. |
@@ -89,6 +91,21 @@ flowchart LR
 | Database | Writes happen once per optimization, which is modest volume. Add read replicas if dashboards grow. |
 
 **Why not Kubernetes from day one?** Cloud Run already provides autoscaling, rollouts and isolation for a stateless HTTP container, with no cluster to operate. GKE becomes worth it with GPUs, long-running stateful workloads, or many services that need a shared service mesh. The container image moves to GKE unchanged if that day comes.
+
+**Why GCP?** No strong reason. The design needs a category of services, not one provider, and the best choice is the cloud the team already runs on. Every component has a direct AWS equivalent:
+
+| Component | GCP | AWS |
+|---|---|---|
+| Containers | Cloud Run | App Runner / ECS Fargate |
+| Queue | Pub/Sub / Cloud Tasks | SQS |
+| Database | Cloud SQL (Postgres) | RDS (Postgres) |
+| Gateway | API Gateway | API Gateway |
+| Logs and metrics | Cloud Logging / Monitoring | CloudWatch |
+| Secrets | Secret Manager | Secrets Manager |
+
+Most of these are easy to swap because the application code does not depend on them: Docker, Postgres and logs written as JSON to standard output work the same everywhere. The exception is the queue, whose client library is provider-specific. A small interface in front of it, like the `PortfolioOptimizer` interface used for optimization methods, keeps a provider change to one class.
+
+**Why Render for the test deployment?** A public demo only needs to run one container, and Render does that directly from the repository. It is not the production choice: it lacks the access control, private networking and compliance record of a major cloud, as well as the queue, managed database and secrets service the rest of this design uses.
 
 ## 6. Delivery: CI/CD and environments
 
@@ -123,6 +140,6 @@ Code changes and **model changes** carry different risks. Any change that can al
 
 | Phase | Scope |
 |---|---|
-| **Now (take-home)** | Containerized stateless API on Cloud Run, CI/CD with keyless deploys, structured logs, request IDs, `model_version`, invariant checks, bounded inputs. |
+| **Now (take-home)** | Containerized stateless API (deployed on Render), CI on GitHub Actions, structured logs, request IDs, `model_version`, invariant checks, bounded inputs. |
 | **Next** | API Gateway with auth and quotas, Terraform with staging/prod, Postgres audit store, `/v1` versioning, OpenTelemetry and SLO alerts. |
 | **Later** | Market-data ingestion and estimates cache, async job path, shadow-mode model releases, internal dashboard, and factor-model covariance for large universes. |
