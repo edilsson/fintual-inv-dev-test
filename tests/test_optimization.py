@@ -30,6 +30,22 @@ def test_mean_shrinkage_preserves_ranking(synthetic_returns):
     assert np.ptp(half) < np.ptp(raw)
 
 
+def test_covariance_keeps_observed_volatilities(synthetic_returns):
+    # Regression: plain Ledoit-Wolf inflated low-volatility assets (T-bills ~3x).
+    cov = ledoit_wolf_covariance(synthetic_returns, 252)
+    observed = synthetic_returns.std().to_numpy() * np.sqrt(252)
+    np.testing.assert_allclose(np.sqrt(np.diag(cov)), observed, rtol=1e-10)
+
+
+def test_covariance_shrinks_correlations(synthetic_returns):
+    cov = ledoit_wolf_covariance(synthetic_returns, 252)
+    vol = np.sqrt(np.diag(cov))
+    shrunk = cov / np.outer(vol, vol)
+    sample = synthetic_returns.corr().to_numpy()
+    off = ~np.eye(len(vol), dtype=bool)
+    assert np.all(np.abs(shrunk[off]) <= np.abs(sample[off]) + 1e-12)
+
+
 def test_covariance_positive_definite_and_symmetric(synthetic_returns):
     cov = ledoit_wolf_covariance(synthetic_returns, 252)
     assert np.array_equal(cov, cov.T)

@@ -17,7 +17,7 @@ curl -X POST https://fintual-inv-dev-test.onrender.com/optimize-portfolio \
 {
   "optimal_portfolio": {
     "SPY US Equity": 0.15,
-    "FTEC US Equity": 0.114082,
+    "FTEC US Equity": 0.113982,
     "KOMP US Equity": 0.0,
     "QQQM US Equity": 0.15,
     "SOXX US Equity": 0.0,
@@ -25,8 +25,8 @@ curl -X POST https://fintual-inv-dev-test.onrender.com/optimize-portfolio \
     "VUG US Equity": 0.15,
     "IAUM US Equity": 0.15,
     "FLIN US Equity": 0.15,
-    "XLY US Equity": 0.106397,
-    "BIL US Equity": 0.029521,
+    "XLY US Equity": 0.109693,
+    "BIL US Equity": 0.026325,
     "CEMB US Equity": 0.0
   }
 }
@@ -58,14 +58,14 @@ subject to  √(wᵀΣw) ≤ risk_level     (annualized volatility ceiling)
 The sample file covers about **500 trading days (~2 years)**. With that much history, the biggest danger in real use is **estimation error, not the choice of model**:
 
 1. **Expected returns are the noisiest input.** Two years of data can't reliably separate a 10% asset from a 20% one. Plain Markowitz trusts these numbers fully and piles into whatever happened to perform best recently, which gives unstable, concentrated portfolios.
-2. **Covariances are estimated much more reliably,** because every day of data informs them.
+2. **Volatilities and correlations are estimated much more reliably,** because every day of data informs them.
 3. **Tail measures such as 95% CVaR rest on only ~25 observations** (the worst 5% of days). In theory CVaR suits crash risk better. With this little data, its estimate is itself unstable.
 
 So the method constrains the input that is well estimated (volatility) and makes the noisy inputs more robust:
 
 | Technique | What it fixes |
 |---|---|
-| **Ledoit-Wolf covariance shrinkage** | The sample covariance is noisy and can be ill-conditioned. Ledoit-Wolf blends it with a structured target, which makes it well-conditioned and positive definite. |
+| **Ledoit-Wolf shrinkage of correlations** | Sample correlations are noisy and can make the covariance ill-conditioned. Ledoit-Wolf shrinks them toward zero, which keeps the matrix well-conditioned and positive definite. Each asset's volatility is kept as observed: textbook Ledoit-Wolf pulls all variances toward the average and made T-bills look ~3× riskier than they are (caught with the [example files](#example-files)). |
 | **Expected-return shrinkage** (50% toward the cross-asset mean) | Reduces how much the noisiest input is trusted. Assets keep their ranking but the gaps between them narrow, so the optimizer stops over-betting on recent winners. Configurable via `PORTOPT_MEAN_SHRINKAGE`. |
 | **`max_weight` cap** | Forces diversification. It is also one of the most effective practical guards against estimation error. |
 
@@ -78,15 +78,15 @@ So the method constrains the input that is well estimated (volatility) and makes
 
 | risk_level | Volatility | Expected return* | Main holdings |
 |---|---|---|---|
-| 0.10 | 10.0% | 16.7% | Growth, gold, India, EM bonds, T-bills (15% each) + Nasdaq, S&P |
-| 0.12 | 12.0% | 18.0% | Mix of equities, gold and T-bills |
+| 0.10 | 10.0% | 16.8% | Growth, Nasdaq, gold, India, EM bonds, T-bills (15% each) + S&P |
+| 0.12 | 12.0% | 18.1% | Mix of equities, gold and T-bills |
 | 0.15 | 15.0% | 19.8% | Mostly equities + gold |
 | 0.18 | 18.0% | 20.8% | Tech and growth equities + gold |
-| 1.00 | 19.7% | 21.2% | Constraint non-binding: highest-return assets at the 15% cap |
+| 1.00 | 19.6% | 21.2% | Constraint non-binding: highest-return assets at the 15% cap |
 
 \* Shrunk historical estimates for 2023–2025, a strong period for US tech. They describe the past and are not a forecast.
 
-Note the risk behavior. As the budget tightens, the optimizer moves into gold, bonds and T-bills, which are lower-volatility assets that move independently of equities. With a 15% cap, **the minimum achievable volatility is ~9.4%.** A lower request returns a clear error that states this number. The PDF's example `risk_level=1.0` (100% volatility) is effectively unconstrained, so the result is the highest-return portfolio the caps allow.
+Note the risk behavior. As the budget tightens, the optimizer moves into gold, bonds and T-bills, which are lower-volatility assets that move independently of equities. With a 15% cap, **the minimum achievable volatility is ~9.3%.** A lower request returns a clear error that states this number. The PDF's example `risk_level=1.0` (100% volatility) is effectively unconstrained, so the result is the highest-return portfolio the caps allow.
 
 ### Optional: `risk_measure=cvar`
 
@@ -152,6 +152,22 @@ docker build -t portfolio-optimizer .
 docker run -p 8080:8080 portfolio-optimizer
 ```
 
+## Example files
+
+[examples/](examples/) contains synthetic return files built so the right answer is known in advance. Each series is rescaled so its historical mean and volatility match the targets exactly (regenerate with `python scripts/generate_examples.py`).
+
+| File | Assets | What a correct result looks like |
+|---|---|---|
+| `risk_ladder.csv` | CASH (4% return / 0.5% vol), BONDS (5% / 6%), STOCKS (10% / 18%), TECH (15% / 30%) | `risk_level=0.005` → ~100% CASH; the mix moves through bonds and stocks as the budget grows; `0.40` → 100% TECH (with `max_weight=1`). |
+| `diversification.csv` | A and B nearly identical (10% / 20%, correlation 0.95); C independent (8% / 20%) | At `risk_level=0.15` the optimizer buys ~30% of C despite its lower return, because it reduces risk; at `0.20` it holds only A and B. The minimum achievable is 14.04%, matching the hand calculation. |
+| `large_universe.csv` | 50 assets, 3 years | Responds in well under a second; weights sum to 1 and respect `max_weight`. |
+| `percent_returns.csv` | Same as `risk_ladder`, written as percentages | Rejected with `invalid_returns_file`: "Values look like percentages". |
+
+```bash
+curl -X POST http://localhost:8080/optimize-portfolio \
+  -F "file=@examples/risk_ladder.csv" -F "risk_level=0.005" -F "max_weight=1"
+```
+
 ## Deployment
 
 The test deployment runs on **[Render](https://render.com)** as a Docker web service built from this repository's [Dockerfile](Dockerfile). Render redeploys automatically on every push to `main`. Configuration: health check path `/health`; no environment variables required.
@@ -167,10 +183,12 @@ app/
   core/                   Settings, domain errors, JSON logging
   data/parser.py          CSV parsing and validation
   optimization/
-    estimators.py         Shrunk expected returns, Ledoit-Wolf covariance
+    estimators.py         Shrunk expected returns, covariance with shrunk correlations
     base.py               PortfolioOptimizer interface and shared solver helpers
     mean_variance.py      Default strategy (volatility ceiling)
     cvar.py               Optional strategy (CVaR ceiling)
   services/portfolio.py   Orchestration, weight post-processing, invariant checks
-tests/                    Parser, optimizer properties and API tests (47)
+tests/                    Parser, optimizer properties and API tests (49)
+examples/                 Synthetic return files with known expected behavior
+scripts/                  Example file generator
 ```

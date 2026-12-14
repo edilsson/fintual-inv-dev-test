@@ -10,7 +10,7 @@ class Settings(BaseSettings):
 
     # Identifies the estimation + optimization logic that produced a result.
     # Bump on any change that can alter output weights (audit / reproducibility).
-    model_version: str = "mv-lw-1.0.0"
+    model_version: str = "mv-lw-1.1.0"
 
     # Input guards
     max_upload_bytes: int = 5 * 1024 * 1024
